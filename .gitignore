@@ -1,2 +1,5 @@
 *.docx
 copilot-cli.bat
+
+/prompts/
+/snapshots/
