@@ -1,18 +1,117 @@
 const http = require('http');
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.BRIDGE_PORT || 8080);
+const WEB_ROOT = path.resolve(__dirname, '..', 'web');
+const SSL_KEY_PATH = process.env.SSL_KEY_PATH;
+const SSL_CERT_PATH = process.env.SSL_CERT_PATH;
+const SSL_CA_PATH = process.env.SSL_CA_PATH;
 
-const server = http.createServer((req, res) => {
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.map': 'application/json; charset=utf-8',
+};
+
+function serveNotFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('not found');
+}
+
+function serveStatic(req, res) {
+  let pathname = '/';
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    pathname = decodeURIComponent(url.pathname);
+  } catch (error) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('bad request');
+    return;
+  }
+
+  if (pathname === '/') {
+    pathname = '/index.html';
+  }
+
+  const normalized = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
+  const filePath = path.join(WEB_ROOT, normalized);
+  const resolved = path.resolve(filePath);
+
+  if (!resolved.startsWith(WEB_ROOT)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('forbidden');
+    return;
+  }
+
+  fs.stat(resolved, (error, stats) => {
+    if (error) {
+      serveNotFound(res);
+      return;
+    }
+
+    const finalPath = stats.isDirectory()
+      ? path.join(resolved, 'index.html')
+      : resolved;
+
+    fs.stat(finalPath, (statError, finalStat) => {
+      if (statError || !finalStat.isFile()) {
+        serveNotFound(res);
+        return;
+      }
+
+      const ext = path.extname(finalPath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': contentType });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(finalPath).pipe(res);
+    });
+  });
+}
+
+function requestHandler(req, res) {
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
     return;
   }
 
-  res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('bridge server');
-});
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Content-Type': 'text/plain' });
+    res.end('method not allowed');
+    return;
+  }
+
+  serveStatic(req, res);
+}
+
+function createServer() {
+  if (SSL_KEY_PATH && SSL_CERT_PATH) {
+    const options = {
+      key: fs.readFileSync(SSL_KEY_PATH),
+      cert: fs.readFileSync(SSL_CERT_PATH),
+    };
+    if (SSL_CA_PATH) {
+      options.ca = fs.readFileSync(SSL_CA_PATH);
+    }
+    return https.createServer(options, requestHandler);
+  }
+  return http.createServer(requestHandler);
+}
+
+const server = createServer();
 
 const wss = new WebSocketServer({ noServer: true });
 
@@ -199,5 +298,6 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`bridge listening on :${PORT}`);
+  const protocol = SSL_KEY_PATH && SSL_CERT_PATH ? 'https' : 'http';
+  console.log(`bridge listening on ${protocol}://0.0.0.0:${PORT}`);
 });

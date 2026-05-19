@@ -1,7 +1,6 @@
 /* global Terminal, FitAddon */
 (() => {
   const terminalContainer = document.getElementById("terminal");
-  const bridgeInput = document.getElementById("bridgeUrl");
   const sessionInput = document.getElementById("sessionId");
   const connectBtn = document.getElementById("connectBtn");
   const disconnectBtn = document.getElementById("disconnectBtn");
@@ -32,11 +31,17 @@
   let sessionId = null;
   let pendingAttachId = null;
   let inputBuffer = "";
-  let lastBridgeUrl =
-    localStorage.getItem("bridgeUrl") || "ws://localhost:8080/client";
+  function defaultBridgeUrl() {
+    if (window.location && window.location.host) {
+      const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      return `${scheme}://${window.location.host}/client`;
+    }
+    return "ws://localhost:8080/client";
+  }
+
+  const bridgeUrl = defaultBridgeUrl();
   let lastSessionId = localStorage.getItem("sessionId") || "";
 
-  bridgeInput.value = lastBridgeUrl;
   sessionInput.value = lastSessionId;
 
   function setStatus(state, label) {
@@ -189,20 +194,12 @@
   }
 
   function connect() {
-    const url = bridgeInput.value.trim();
-    if (!url) {
-      logLine("[error] bridge url required");
-      return;
-    }
-    lastBridgeUrl = url;
-    localStorage.setItem("bridgeUrl", url);
-
     setStatus("connecting", "CONNECTING");
-    socket = new WebSocket(url);
+    socket = new WebSocket(bridgeUrl);
 
     socket.addEventListener("open", () => {
       setStatus("connected", "CONNECTED");
-      logLine(`[connected] ${url}`);
+      logLine(`[connected] ${bridgeUrl}`);
       const requestedSession = sessionInput.value.trim();
       if (requestedSession) {
         attachSession(requestedSession);

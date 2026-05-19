@@ -30,16 +30,28 @@ Environment:
 - `POWERSHELL_PATH` (default: `powershell.exe`)
 - `PTY_COLS` / `PTY_ROWS` (default: `120` / `30`)
 
-### Web client (static)
+### Web client (served by bridge)
 
-Serve the `web/` directory with any static server, then open the page in a browser and connect to the bridge.
+The bridge server serves the `web/` UI directly. Start the bridge and open the site on Ubuntu:
 
 ```bash
-cd web
-python -m http.server 5173
+cd bridge
+npm install
+npm start
 ```
 
-Open `http://localhost:5173` and set the bridge URL to `ws://<bridge-host>:8080/client`.
+Open `http://<bridge-host>:8080` and the UI will default to `ws://<bridge-host>:8080/client`.
+
+To enable HTTPS (recommended), provide TLS paths:
+
+```bash
+export SSL_KEY_PATH=/etc/ssl/private/bridge.key
+export SSL_CERT_PATH=/etc/ssl/certs/bridge.crt
+export SSL_CA_PATH=/etc/ssl/certs/bridge-ca.crt   # optional
+npm start
+```
+
+Then open `https://<bridge-host>:8080` and the UI will default to `wss://<bridge-host>:8080/client`.
 
 ### Client message format
 
