@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bridge Terminal</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/xterm@5.5.0/css/xterm.css"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <div class="brand">bridge terminal</div>
+        <div class="controls">
+          <label for="bridgeUrl">bridge</label>
+          <input id="bridgeUrl" type="text" spellcheck="false" />
+          <button id="connectBtn" type="button">connect</button>
+          <button id="disconnectBtn" type="button">disconnect</button>
+          <label for="sessionId">session</label>
+          <input id="sessionId" type="text" spellcheck="false" placeholder="auto" />
+          <button id="newSessionBtn" type="button">new session</button>
+          <button id="attachBtn" type="button">attach</button>
+          <button id="killBtn" type="button">kill</button>
+          <button id="clearBtn" type="button">clear</button>
+          <span id="status" class="status status-disconnected">DISCONNECTED</span>
+        </div>
+      </header>
+      <main>
+        <div id="terminal"></div>
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.5.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.10.0/lib/xterm-addon-fit.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
