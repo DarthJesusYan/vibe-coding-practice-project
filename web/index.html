@@ -17,11 +17,16 @@
         <div class="controls">
           <button id="connectBtn" type="button">connect</button>
           <button id="disconnectBtn" type="button">disconnect</button>
+          <label for="bridgePassword">password</label>
+          <input id="bridgePassword" type="password" spellcheck="false" placeholder="required" />
           <label for="sessionId">session</label>
           <input id="sessionId" type="text" spellcheck="false" placeholder="auto" />
           <button id="newSessionBtn" type="button">new session</button>
           <button id="attachBtn" type="button">attach</button>
           <button id="killBtn" type="button">kill</button>
+          <label for="cliCommand">cli</label>
+          <input id="cliCommand" type="text" spellcheck="false" placeholder="claude --help" />
+          <button id="runCliBtn" type="button">run</button>
           <button id="clearBtn" type="button">clear</button>
           <span id="status" class="status status-disconnected">DISCONNECTED</span>
         </div>

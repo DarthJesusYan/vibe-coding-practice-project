@@ -4,11 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
-const PORT = Number(process.env.BRIDGE_PORT || 8080);
+const PORT = Number(process.env.BRIDGE_PORT || 25566);
 const WEB_ROOT = path.resolve(__dirname, '..', 'web');
 const SSL_KEY_PATH = process.env.SSL_KEY_PATH;
 const SSL_CERT_PATH = process.env.SSL_CERT_PATH;
 const SSL_CA_PATH = process.env.SSL_CA_PATH;
+const BRIDGE_PASSWORD = process.env.BRIDGE_PASSWORD;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -138,6 +139,14 @@ function broadcast(session, payload) {
   }
 }
 
+function isClientAuthorized(url) {
+  if (!BRIDGE_PASSWORD) {
+    return true;
+  }
+  const provided = url.searchParams.get('password');
+  return Boolean(provided) && provided === BRIDGE_PASSWORD;
+}
+
 function notifyHostDisconnected() {
   for (const [id, session] of sessions.entries()) {
     broadcast(session, { type: 'error', id, message: 'Host disconnected' });
@@ -207,7 +216,11 @@ function handleClientMessage(ws, raw) {
     }
     const options = message.options || {};
     const isShell = options.shell === true || options.mode === 'shell';
-    if (!message.command && !isShell) {
+    const hasCommand =
+      typeof message.command === 'string' && message.command.trim().length > 0;
+    const hasProgram =
+      typeof options.program === 'string' && options.program.trim().length > 0;
+    if (!hasCommand && !isShell && !hasProgram) {
       sendJson(ws, { type: 'error', id, message: 'Missing command' });
       return;
     }
@@ -267,6 +280,12 @@ server.on('upgrade', (req, socket, head) => {
 
   if (pathname !== '/host' && pathname !== '/client') {
     socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  if (pathname === '/client' && !isClientAuthorized(url)) {
+    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     socket.destroy();
     return;
   }

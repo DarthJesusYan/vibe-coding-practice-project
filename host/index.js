@@ -1,7 +1,7 @@
 const WebSocket = require('ws');
 const pty = require('node-pty');
 
-const BRIDGE_URL = process.env.BRIDGE_URL || 'ws://localhost:8080/host';
+const BRIDGE_URL = process.env.BRIDGE_URL || 'ws://localhost:25566/host';
 const POWERSHELL_PATH = process.env.POWERSHELL_PATH || 'powershell.exe';
 const DEFAULT_COLS = Number(process.env.PTY_COLS || 120);
 const DEFAULT_ROWS = Number(process.env.PTY_ROWS || 30);
@@ -32,7 +32,11 @@ function cleanupAll() {
 function startSession(ws, message) {
   const { id, command, options } = message;
   const isShell = options && (options.shell === true || options.mode === 'shell');
-  if (!command && !isShell) {
+  const program = options && options.program;
+  const args = options && Array.isArray(options.args) ? options.args : [];
+  const hasProgram = typeof program === 'string' && program.trim().length > 0;
+  const hasCommand = typeof command === 'string' && command.trim().length > 0;
+  if (!hasCommand && !isShell && !hasProgram) {
     sendJson(ws, { type: 'error', id, message: 'Missing command' });
     return;
   }
@@ -44,21 +48,33 @@ function startSession(ws, message) {
   const cols = Number(options && options.cols) || DEFAULT_COLS;
   const rows = Number(options && options.rows) || DEFAULT_ROWS;
   const cwd = options && options.cwd;
-  const args = isShell
-    ? ['-NoLogo', '-NoProfile']
-    : ['-NoLogo', '-NoProfile', '-Command', command];
+  const env =
+    options && options.env && typeof options.env === 'object'
+      ? { ...process.env, ...options.env }
+      : process.env;
+  let spawnFile = POWERSHELL_PATH;
+  let spawnArgs;
+
+  if (isShell) {
+    spawnArgs = ['-NoLogo', '-NoProfile'];
+  } else if (hasProgram) {
+    spawnFile = program;
+    spawnArgs = args;
+  } else {
+    spawnArgs = ['-NoLogo', '-NoProfile', '-Command', command];
+  }
 
   let ptyProcess;
   try {
     ptyProcess = pty.spawn(
-      POWERSHELL_PATH,
-      args,
+      spawnFile,
+      spawnArgs,
       {
         name: 'xterm-color',
         cols,
         rows,
         cwd,
-        env: process.env,
+        env,
       }
     );
   } catch (error) {

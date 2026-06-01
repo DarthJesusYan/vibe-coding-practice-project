@@ -13,20 +13,41 @@ npm install
 npm start
 ```
 
+Or use the startup scripts:
+
+```bash
+./start-bridge.sh
+```
+
+```bat
+start-bridge.bat
+```
+
 Environment:
-- `BRIDGE_PORT` (default: `8080`)
+- `BRIDGE_PORT` (default: `25566`)
+- `BRIDGE_PASSWORD` (optional; if set, required for `/client` connections)
 
 ### Host (Windows)
 
 ```powershell
 cd host
-$env:BRIDGE_URL = "ws://<bridge-host>:8080/host"
+$env:BRIDGE_URL = "ws://<bridge-host>:25566/host"
 npm install
 npm start
 ```
 
+Or use the startup scripts:
+
+```powershell
+.\start-host.ps1
+```
+
+```bat
+start-host.bat
+```
+
 Environment:
-- `BRIDGE_URL` (default: `ws://localhost:8080/host`)
+- `BRIDGE_URL` (default: `ws://localhost:25566/host`)
 - `POWERSHELL_PATH` (default: `powershell.exe`)
 - `PTY_COLS` / `PTY_ROWS` (default: `120` / `30`)
 
@@ -40,7 +61,7 @@ npm install
 npm start
 ```
 
-Open `http://<bridge-host>:8080` and the UI will default to `ws://<bridge-host>:8080/client`.
+Open `http://<bridge-host>:25566` and the UI will default to `ws://<bridge-host>:25566/client`.
 
 To enable HTTPS (recommended), provide TLS paths:
 
@@ -51,20 +72,35 @@ export SSL_CA_PATH=/etc/ssl/certs/bridge-ca.crt   # optional
 npm start
 ```
 
-Then open `https://<bridge-host>:8080` and the UI will default to `wss://<bridge-host>:8080/client`.
+Then open `https://<bridge-host>:25566` and the UI will default to `wss://<bridge-host>:25566/client`.
+
+The web UI can start an interactive shell session or launch a CLI command (for example, `claude` or `copilot`) and stream the output.
+If `BRIDGE_PASSWORD` is set, enter it in the web UI before connecting. The UI remembers it for 24 hours using a browser cookie.
 
 ### Client message format
 
-Connect a WebSocket client to `ws://<bridge-host>:8080/client` and send JSON:
+Connect a WebSocket client to `ws://<bridge-host>:25566/client` and send JSON:
 
 ```json
 { "type": "exec", "id": "demo-1", "command": "Get-Date" }
+```
+
+If `BRIDGE_PASSWORD` is set, include it in the WebSocket URL:
+
+```
+ws://<bridge-host>:25566/client?password=YOUR_PASSWORD
 ```
 
 Start an interactive shell session:
 
 ```json
 { "type": "exec", "id": "shell-1", "options": { "shell": true, "cols": 120, "rows": 30 } }
+```
+
+Run a CLI tool directly:
+
+```json
+{ "type": "exec", "id": "cli-1", "options": { "program": "claude", "args": ["--help"], "cols": 120, "rows": 30 } }
 ```
 
 Attach another client to an existing session (multi-end sync):
