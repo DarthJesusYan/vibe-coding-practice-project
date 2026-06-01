@@ -8,8 +8,8 @@
   const newSessionBtn = document.getElementById("newSessionBtn");
   const attachBtn = document.getElementById("attachBtn");
   const killBtn = document.getElementById("killBtn");
-  const cliCommandInput = document.getElementById("cliCommand");
-  const runCliBtn = document.getElementById("runCliBtn");
+  const downloadPathInput = document.getElementById("downloadPath");
+  const downloadBtn = document.getElementById("downloadBtn");
   const clearBtn = document.getElementById("clearBtn");
   const statusEl = document.getElementById("status");
 
@@ -78,42 +78,6 @@
 
   function newSessionId() {
     return `sess-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
-  }
-
-  function parseCommandLine(line) {
-    const args = [];
-    let current = "";
-    let inQuotes = false;
-    let escape = false;
-
-    for (const ch of line) {
-      if (escape) {
-        current += ch;
-        escape = false;
-        continue;
-      }
-      if (ch === "\\" && inQuotes) {
-        escape = true;
-        continue;
-      }
-      if (ch === "\"") {
-        inQuotes = !inQuotes;
-        continue;
-      }
-      if (!inQuotes && /\s/.test(ch)) {
-        if (current.length > 0) {
-          args.push(current);
-          current = "";
-        }
-        continue;
-      }
-      current += ch;
-    }
-
-    if (current.length > 0) {
-      args.push(current);
-    }
-    return args;
   }
 
   function getCookieValue(name) {
@@ -191,29 +155,41 @@
     }
   }
 
-  function startProcessSession(commandLine) {
-    if (!commandLine) {
+  function triggerDownload(filename, base64Data, mimeType) {
+    const byteChars = atob(base64Data);
+    const byteNums = new Array(byteChars.length);
+    for (let i = 0; i < byteChars.length; i++) {
+      byteNums[i] = byteChars.charCodeAt(i);
+    }
+    const byteArr = new Uint8Array(byteNums);
+    const blob = new Blob([byteArr], { type: mimeType || "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadFile(filePath) {
+    if (!filePath) {
+      logLine("[error] file path required");
       return;
     }
     if (sessionId) {
-      logLine("[error] session already running");
+      logLine("[error] session already running — kill it first");
       return;
     }
-    const parts = parseCommandLine(commandLine);
-    if (parts.length === 0) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      logLine("[error] not connected");
       return;
     }
-    const [program, ...args] = parts;
-    const id = newSessionId();
-    const ok = sendJson({
-      type: "exec",
-      id,
-      options: { program, args, cols: term.cols, rows: term.rows },
-    });
-    if (ok) {
-      setSession(id);
-      logLine(`[session] ${id}`);
-    }
+    const id = `dl-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+    sessionId = id;
+    logLine(`[download] ${filePath}`);
+    sendJson({ type: "download", id, path: filePath });
   }
 
   function attachSession(id) {
@@ -288,6 +264,40 @@
       }
       return;
     }
+
+    if (message.type === "download-data") {
+      if (message.id !== sessionId) {
+        return;
+      }
+      sessionId = null;
+      const filename = message.filename || "download";
+      const mime = message.mime || "application/octet-stream";
+      const data = message.data;
+      if (!data) {
+        logLine("\r\n[download error] empty response");
+        prompt();
+        return;
+      }
+      logLine(`\r\n[download] receiving ${filename} (${Math.round(data.length * 0.75 / 1024)} KB)`);
+      try {
+        triggerDownload(filename, data, mime);
+        logLine(`[download] saved ${filename}`);
+      } catch (err) {
+        logLine(`[download error] ${err.message}`);
+      }
+      prompt();
+      return;
+    }
+
+    if (message.type === "download-error") {
+      const text = message.message || "unknown error";
+      logLine(`\r\n[download error] ${text}`);
+      if (message.id && message.id === sessionId) {
+        sessionId = null;
+        prompt();
+      }
+      return;
+    }
   }
 
   function connect() {
@@ -347,14 +357,9 @@
     attachSession(sessionInput.value.trim())
   );
   killBtn.addEventListener("click", () => killSession());
-  runCliBtn.addEventListener("click", () => {
-    const cmd = cliCommandInput.value.trim();
-    if (!cmd) {
-      logLine("[error] cli command required");
-      return;
-    }
-    cliCommandInput.value = "";
-    startProcessSession(cmd);
+  downloadBtn.addEventListener("click", () => {
+    const filePath = downloadPathInput.value.trim();
+    downloadFile(filePath);
   });
   clearBtn.addEventListener("click", () => term.clear());
 
@@ -412,5 +417,5 @@
   });
 
   setStatus("disconnected", "DISCONNECTED");
-  logLine("Bridge terminal ready. Connect to start a shell, attach, or run CLI.");
+  logLine("Bridge terminal ready. Connect to start a shell, attach, or download files.");
 })();

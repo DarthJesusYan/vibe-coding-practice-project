@@ -187,7 +187,8 @@ function handleHostMessage(ws, raw) {
     return;
   }
 
-  if (type === 'data' || type === 'exit' || type === 'error') {
+  if (type === 'data' || type === 'exit' || type === 'error' ||
+      type === 'download-data' || type === 'download-error') {
     broadcast(session, message);
     if (type !== 'data') {
       sessions.delete(id);
@@ -252,6 +253,25 @@ function handleClientMessage(ws, raw) {
     }
     session.clients.add(ws);
     sendJson(ws, { type: 'attached', id });
+    return;
+  }
+
+  if (type === 'download') {
+    if (!hostSocket) {
+      sendJson(ws, { type: 'download-error', id, message: 'Host not connected' });
+      return;
+    }
+    const filePath = typeof message.path === 'string' ? message.path.trim() : '';
+    if (!filePath) {
+      sendJson(ws, { type: 'download-error', id, message: 'Missing path' });
+      return;
+    }
+    if (sessions.has(id)) {
+      sendJson(ws, { type: 'download-error', id, message: 'Session already exists' });
+      return;
+    }
+    sessions.set(id, { clients: new Set([ws]) });
+    sendJson(hostSocket, { type: 'download', id, path: filePath });
     return;
   }
 

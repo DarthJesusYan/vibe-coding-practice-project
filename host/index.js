@@ -1,5 +1,9 @@
 const WebSocket = require('ws');
 const pty = require('node-pty');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawnSync } = require('child_process');
 
 const BRIDGE_URL = process.env.BRIDGE_URL || 'ws://localhost:25566/host';
 const POWERSHELL_PATH = process.env.POWERSHELL_PATH || 'powershell.exe';
@@ -128,6 +132,95 @@ function handleKill(ws, message) {
   sessions.delete(message.id);
 }
 
+function handleDownload(ws, message) {
+  const { id, path: filePath } = message;
+  if (!filePath || typeof filePath !== 'string' || !filePath.trim()) {
+    sendJson(ws, { type: 'download-error', id, message: 'Missing path' });
+    return;
+  }
+
+  let resolvedPath;
+  try {
+    resolvedPath = path.resolve(filePath.trim());
+  } catch (err) {
+    sendJson(ws, { type: 'download-error', id, message: `Invalid path: ${err.message}` });
+    return;
+  }
+
+  let stat;
+  try {
+    stat = fs.statSync(resolvedPath);
+  } catch (err) {
+    sendJson(ws, { type: 'download-error', id, message: `Cannot access path: ${err.message}` });
+    return;
+  }
+
+  let sourcePath = resolvedPath;
+  let filename = path.basename(resolvedPath);
+  let mime = 'application/octet-stream';
+  let cleanupZip = false;
+
+  try {
+    if (stat.isDirectory()) {
+      const zipName = `${filename || 'archive'}-${Date.now()}.zip`;
+      const zipPath = path.join(os.tmpdir(), zipName);
+      const psCmd = `Compress-Archive -Path "${resolvedPath}" -DestinationPath "${zipPath}" -Force`;
+      const result = spawnSync(POWERSHELL_PATH, [
+        '-NoLogo', '-NoProfile', '-Command', psCmd,
+      ], { timeout: 120000 });
+      if (result.error) {
+        sendJson(ws, { type: 'download-error', id, message: `Archive failed: ${result.error.message}` });
+        return;
+      }
+      if (result.status !== 0) {
+        const stderr = (result.stderr && result.stderr.toString().trim()) || 'unknown error';
+        sendJson(ws, { type: 'download-error', id, message: `Archive failed (exit ${result.status}): ${stderr}` });
+        return;
+      }
+      sourcePath = zipPath;
+      filename = zipName;
+      mime = 'application/zip';
+      cleanupZip = true;
+    } else {
+      const ext = path.extname(filename).toLowerCase();
+      const mimeMap = {
+        '.txt': 'text/plain',
+        '.html': 'text/html',
+        '.css': 'text/css',
+        '.js': 'text/javascript',
+        '.json': 'application/json',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+        '.pdf': 'application/pdf',
+        '.zip': 'application/zip',
+        '.tar': 'application/x-tar',
+        '.gz': 'application/gzip',
+        '.7z': 'application/x-7z-compressed',
+        '.xml': 'application/xml',
+        '.csv': 'text/csv',
+        '.log': 'text/plain',
+        '.ps1': 'text/plain',
+        '.bat': 'text/plain',
+        '.md': 'text/markdown',
+      };
+      mime = mimeMap[ext] || 'application/octet-stream';
+    }
+
+    const data = fs.readFileSync(sourcePath);
+    const base64 = data.toString('base64');
+    sendJson(ws, { type: 'download-data', id, filename, data: base64, mime });
+  } catch (err) {
+    sendJson(ws, { type: 'download-error', id, message: `Read failed: ${err.message}` });
+  } finally {
+    if (cleanupZip) {
+      try { fs.unlinkSync(sourcePath); } catch (_) { /* best-effort cleanup */ }
+    }
+  }
+}
+
 function handleMessage(ws, raw) {
   const message = parseMessage(raw);
   if (!message) {
@@ -152,6 +245,9 @@ function handleMessage(ws, raw) {
       break;
     case 'kill':
       handleKill(ws, message);
+      break;
+    case 'download':
+      handleDownload(ws, message);
       break;
     default:
       sendJson(ws, { type: 'error', id: message.id, message: 'Unknown message type' });

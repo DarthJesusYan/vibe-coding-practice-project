@@ -7,7 +7,7 @@ if (-not (Test-Path -Path "node_modules")) {
 }
 
 if (-not $env:BRIDGE_URL) {
-  $env:BRIDGE_URL = "ws://localhost:25566/host"
+  $env:BRIDGE_URL = "ws://121.4.51.224:25566/host"
 }
 
 if (-not $env:POWERSHELL_PATH) {
