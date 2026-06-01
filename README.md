@@ -27,6 +27,8 @@ Environment:
 - `BRIDGE_PORT` (default: `25566`)
 - `BRIDGE_PASSWORD` (optional; if set, required for `/client` connections)
 
+You can store these in `bridge/.env` (see `bridge/.env.example`). The bridge loads it automatically at startup.
+
 ### Host (Windows)
 
 ```powershell

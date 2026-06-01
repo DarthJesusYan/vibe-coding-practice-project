@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
 const PORT = Number(process.env.BRIDGE_PORT || 25566);
 const WEB_ROOT = path.resolve(__dirname, '..', 'web');
 const SSL_KEY_PATH = process.env.SSL_KEY_PATH;

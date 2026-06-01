@@ -3,3 +3,4 @@ copilot-cli.bat
 
 /prompts/
 /snapshots/
+/bridge/.env
